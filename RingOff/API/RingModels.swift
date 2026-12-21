@@ -90,22 +90,6 @@ struct RingRecording: Decodable, Identifiable, Hashable, Sendable {
     }
 }
 
-/// The part of Ring Off's settings the app reads. The app never writes settings:
-/// Ring Off replaces all of them at once on save.
-struct RingRecordingSettings: Decodable, Sendable {
-    /// Ring Off removes clips older than this many days; 0 keeps them.
-    let retentionDays: Int?
-
-    enum CodingKeys: String, CodingKey {
-        case retentionDays = "retention_days"
-    }
-
-    init(from decoder: Decoder) throws {
-        let fields = try decoder.container(keyedBy: CodingKeys.self)
-        retentionDays = (try? fields.decodeIfPresent(Int.self, forKey: .retentionDays)) ?? nil
-    }
-}
-
 enum RingAPIError: LocalizedError {
     case invalidServerURL
     case invalidResponse

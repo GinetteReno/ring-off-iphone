@@ -63,9 +63,7 @@ struct HomeView: View {
         // Events refresh when the screen appears and on returning to the foreground.
         .task(id: scenePhase == .active) {
             guard scenePhase == .active else { return }
-            async let settings: Void = library.refreshRecordingSettings()
             await library.refreshRecordings()
-            await settings
         }
         .task(id: showingHome) {
             if showingHome { await library.monitorCameraStatuses() }

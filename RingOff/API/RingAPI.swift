@@ -148,10 +148,6 @@ final class RingAPI: Sendable {
         }
     }
 
-    func recordingSettings() async throws -> RingRecordingSettings {
-        try await get(["api", "settings"])
-    }
-
     /// Downloads a clip with the session cookie to a temporary .mp4 file. The
     /// caller removes the file. Progress runs from 0 to 1 on a background queue.
     func downloadClip(_ clip: RingRecording, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {

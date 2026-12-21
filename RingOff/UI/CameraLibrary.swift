@@ -29,8 +29,6 @@ final class CameraLibrary: ObservableObject, Identifiable {
     @Published private(set) var deletionError: String?
     /// Set while several clips are being deleted.
     @Published private(set) var deletionProgress: DeletionProgress?
-    /// Days Ring Off keeps clips; nil until its settings have been read.
-    @Published private(set) var retentionDays: Int?
     @Published private(set) var loadedCameras = false
     @Published private(set) var loadedRecordings = false
     @Published private(set) var expired = false
@@ -242,12 +240,6 @@ final class CameraLibrary: ObservableObject, Identifiable {
         loadedRecordings = true
     }
 
-    /// Keeps the last value when the settings can't be read.
-    func refreshRecordingSettings() async {
-        guard let settings = try? await api.recordingSettings() else { return }
-        retentionDays = settings.retentionDays
-    }
-
     /// Clips leave the list at once and come back if Ring Off refuses. Ring Off
     /// has no bulk delete, so a few requests run at a time.
     func delete(_ clips: [RingRecording]) {
@@ -323,11 +315,9 @@ final class CameraLibrary: ObservableObject, Identifiable {
     /// Pull to refresh on the home screen: cameras, previews, readings and events.
     func refreshAll() async {
         deletionError = nil
-        async let settings: Void = refreshRecordingSettings()
         async let cameras: Void = refreshCameras()
         await refreshRecordings()
         await cameras
-        await settings
     }
 
     func name(for deviceID: String) -> String {

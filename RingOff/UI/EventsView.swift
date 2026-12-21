@@ -10,8 +10,7 @@ enum EventFilter: String, CaseIterable {
     func includes(_ clip: RingRecording) -> Bool { kind == nil || clip.kind == kind }
 }
 
-/// The events half of the home list: heading, filter, storage summary and the
-/// clips by day. Select mode and Delete All live in the navigation bar.
+/// The events half of the home list: heading, filter and the clips by day. Select mode and Delete All live in the navigation bar.
 struct EventsView: View {
     @ObservedObject var library: CameraLibrary
     @ObservedObject var saver: ClipSaver
@@ -30,7 +29,6 @@ struct EventsView: View {
                     ForEach(EventFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                storageSummary
             }
         }
         .padding(.top, 8)
@@ -109,21 +107,6 @@ struct EventsView: View {
         // VoiceOver does not offer the swipe action on its own.
         .accessibilityAction(named: "Delete") { library.delete([recording]) }
         .accessibilityAction(named: "Save to Photos") { saver.save(recording, from: library) }
-    }
-
-    /// The whole list, whatever the filter shows, and how long Ring Off keeps it.
-    private var storageSummary: some View {
-        let bytes = library.recordings.reduce(Int64(0)) { $0 + max(0, $1.size) }
-        return VStack(alignment: .leading, spacing: 2) {
-            Text(Self.count(library.recordings.count, "clip") + " · "
-                 + bytes.formatted(.byteCount(style: .file)) + " on your Ring Off server")
-            if let days = library.retentionDays {
-                Text(days > 0 ? "Clips older than \(Self.count(days, "day")) are removed automatically."
-                              : "Ring Off keeps clips until you delete them.")
-            }
-        }
-        .font(.footnote).foregroundStyle(.secondary)
-        .accessibilityElement(children: .combine)
     }
 
     static func count(_ count: Int, _ noun: String) -> String {
