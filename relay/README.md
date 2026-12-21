@@ -29,6 +29,8 @@ On the HTTPS site your phone uses, send `/v1/device` to the relay. In Caddy:
     }
     reverse_proxy @device 127.0.0.1:8787
 
+For the Android app, send `GET /v1/alerts` to the relay too. The app holds that stream open while signed in and shows each alert as it arrives.
+
 In Ring Off's settings, set the notification URL to `http://push-relay:8787/notify/YOUR_PUBLISH_KEY`.
 
 Sign in on the phone, allow notifications, ring the bell.

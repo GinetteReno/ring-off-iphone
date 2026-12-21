@@ -144,23 +144,27 @@ func loadCameraNames(path string) *cameraNames {
 func cleanCameraNames(names map[string]string) map[string]string {
 	clean := map[string]string{}
 	for id, name := range names {
-		name = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
-			switch {
-			case unicode.Is(unicode.Cc, r):
-				return ' '
-			case unicode.Is(unicode.Cf, r): // Includes bidirectional overrides.
-				return -1
-			}
-			return r
-		}, name)), " ")
-		if runes := []rune(name); len(runes) > 64 {
-			name = strings.TrimSpace(string(runes[:64]))
-		}
-		if cameraID.MatchString(id) && name != "" {
+		if name = cleanCameraName(name); cameraID.MatchString(id) && name != "" {
 			clean[strings.ToLower(id)] = name
 		}
 	}
 	return clean
+}
+
+func cleanCameraName(name string) string {
+	name = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		switch {
+		case unicode.Is(unicode.Cc, r):
+			return ' '
+		case unicode.Is(unicode.Cf, r): // Includes bidirectional overrides.
+			return -1
+		}
+		return r
+	}, name)), " ")
+	if runes := []rune(name); len(runes) > 64 {
+		name = strings.TrimSpace(string(runes[:64]))
+	}
+	return name
 }
 
 func (c *cameraNames) name(id string) (string, bool) {
@@ -171,6 +175,26 @@ func (c *cameraNames) name(id string) (string, bool) {
 	defer c.mu.RUnlock()
 	name, ok := c.byID[strings.ToLower(id)]
 	return name, ok
+}
+
+// id finds the camera with a name. A name two cameras share finds neither.
+func (c *cameraNames) id(name string) (string, bool) {
+	if c == nil {
+		return "", false
+	}
+	name = cleanCameraName(name)
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	found := ""
+	for id, known := range c.byID {
+		if known == name {
+			if found != "" {
+				return "", false
+			}
+			found = id
+		}
+	}
+	return found, found != ""
 }
 
 func (c *cameraNames) replace(next map[string]string) error {
@@ -234,29 +258,60 @@ type alert struct {
 	Body  string `json:"body"`
 }
 
-// Ring Off's alert texts by title. Group 1 is the words that identify the
-// camera, which a known name replaces; group 2 is the device ID.
-var cameraPatterns = map[string]*regexp.Regexp{
-	"Doorbell":        regexp.MustCompile(`^Doorbell rang at (camera ([a-zA-Z0-9_-]+))$`),
-	"Person Detected": regexp.MustCompile(`^Person detected at (camera ([a-zA-Z0-9_-]+))$`),
-	"Motion Detected": regexp.MustCompile(`^Motion detected at (camera ([a-zA-Z0-9_-]+))$`),
-	"Low Battery":     regexp.MustCompile(`^Battery at [0-9.]+% on (([a-zA-Z0-9_-]+))$`),
-	"Device Offline":  regexp.MustCompile(`^Connection lost to (device ([a-zA-Z0-9_-]+))$`),
+// Ring Off's alert texts by title. Group 1 is the device: the camera's name
+// from Ring Off releases that name cameras, or its ID in one of the forms below.
+var alertPlaces = map[string]*regexp.Regexp{
+	"Doorbell":        regexp.MustCompile(`^Doorbell rang at (.+)$`),
+	"Person Detected": regexp.MustCompile(`^Person detected at (.+)$`),
+	"Motion Detected": regexp.MustCompile(`^Motion detected at (.+)$`),
+	"Low Battery":     regexp.MustCompile(`^Battery at [0-9.]+% on (.+)$`),
+	"Device Offline":  regexp.MustCompile(`^Connection lost to (.+)$`),
 }
 
-// The app opens the camera from camera_id, which always keeps Ring Off's ID.
-func (a alert) payload(names *cameraNames) ([]byte, error) {
-	payload := map[string]any{}
-	if pattern := cameraPatterns[a.Title]; pattern != nil {
-		if m := pattern.FindStringSubmatchIndex(a.Body); m != nil {
-			id := a.Body[m[4]:m[5]]
-			payload["camera_id"] = id
-			if name, ok := names.name(id); ok {
-				a.Body = a.Body[:m[2]] + name + a.Body[m[3]:]
-			}
-		}
+var (
+	unnamedDevice = regexp.MustCompile(`^(?:camera|chime|device) ([a-zA-Z0-9_-]+)$`)
+	// Older low battery alerts give the ID alone. Ring's IDs are hex or UUIDs,
+	// so a single word without a digit is a name the relay has not learned.
+	bareDeviceID = regexp.MustCompile(`^[a-zA-Z0-9_-]*[0-9][a-zA-Z0-9_-]*$`)
+)
+
+// named returns the alert as a person reads it, with a known name in place of
+// an ID, and the ID of the camera it is about. The app opens that camera, so an
+// ID from the text keeps its case, and a name that no camera or several
+// cameras have gives no ID.
+func (a alert) named(names *cameraNames) (alert, string) {
+	pattern := alertPlaces[a.Title]
+	if pattern == nil {
+		return a, ""
 	}
-	payload["aps"] = map[string]any{"alert": a, "sound": "default"}
+	m := pattern.FindStringSubmatchIndex(a.Body)
+	if m == nil {
+		return a, ""
+	}
+	place := a.Body[m[2]:m[3]]
+	if id, ok := names.id(place); ok {
+		return a, id
+	}
+	var id string
+	if found := unnamedDevice.FindStringSubmatch(place); found != nil {
+		id = found[1]
+	} else if a.Title == "Low Battery" && bareDeviceID.MatchString(place) {
+		id = place
+	} else {
+		return a, ""
+	}
+	if name, ok := names.name(id); ok {
+		a.Body = a.Body[:m[2]] + name + a.Body[m[3]:]
+	}
+	return a, id
+}
+
+func (a alert) payload(names *cameraNames) ([]byte, error) {
+	shown, id := a.named(names)
+	payload := map[string]any{"aps": map[string]any{"alert": shown, "sound": "default"}}
+	if id != "" {
+		payload["camera_id"] = id
+	}
 	return json.Marshal(payload)
 }
 
@@ -298,6 +353,7 @@ type relay struct {
 	pairKey, publishKey string
 	sessions            *ringSessions
 	intercomSockets     *intercomSockets
+	alerts              *alertListeners
 	send                func(context.Context, device, []byte) error
 }
 
@@ -309,6 +365,9 @@ func (s *relay) routes() http.Handler {
 	mux.HandleFunc("POST /notify/{key}", s.publish)
 	if s.intercomSockets != nil {
 		mux.HandleFunc("GET /v1/intercom/{id}", s.intercom)
+	}
+	if s.alerts != nil {
+		mux.HandleFunc("GET /v1/alerts", s.alertStream)
 	}
 	return mux
 }
@@ -389,13 +448,19 @@ func (s *relay) publish(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Missing alert title or body", http.StatusBadRequest)
 		return
 	}
-	payload, err := (alert{Title: title, Body: message}).payload(s.names)
+	a := alert{Title: title, Body: message}
+	payload, err := a.payload(s.names)
 	if err != nil || len(payload) > 4096 {
 		http.Error(w, "Alert too large", http.StatusRequestEntityTooLarge)
 		return
 	}
+	listening := s.share(a)
 	d := s.devices.get()
 	if d.Token == "" {
+		if listening > 0 {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		http.Error(w, "Pair an iPhone first", http.StatusConflict)
 		return
 	}
@@ -466,7 +531,7 @@ func run() error {
 		return err
 	}
 	names := loadCameraNames(filepath.Join(dir, "names.json"))
-	app := relay{devices: store, names: names, pairKey: pairKey, publishKey: publishKey, sessions: sessions, intercomSockets: sockets, send: p.send}
+	app := relay{devices: store, names: names, pairKey: pairKey, publishKey: publishKey, sessions: sessions, intercomSockets: sockets, alerts: newAlertListeners(), send: p.send}
 	address := os.Getenv("LISTEN_ADDR")
 	if address == "" {
 		address = ":8787"

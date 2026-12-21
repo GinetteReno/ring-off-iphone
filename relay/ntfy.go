@@ -126,12 +126,16 @@ func (n *ntfyListener) read(ctx context.Context, app *relay) {
 			}
 		case "message":
 			message := alert{Title: strings.TrimSpace(event.Title), Body: strings.TrimSpace(event.Body)}
-			target := app.devices.get()
-			if target.Token == "" || message.Title == "" || message.Body == "" {
+			if message.Title == "" || message.Body == "" {
 				continue
 			}
 			payload, err := message.payload(app.names)
 			if err != nil || len(payload) > 4096 {
+				continue
+			}
+			app.share(message)
+			target := app.devices.get()
+			if target.Token == "" {
 				continue
 			}
 			if err := app.send(ctx, target, payload); err != nil && ctx.Err() == nil {

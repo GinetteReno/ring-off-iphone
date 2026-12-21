@@ -98,6 +98,46 @@ func TestAlertTextNamesTheCameraButKeepsTheID(t *testing.T) {
 	}
 }
 
+// Ring Off releases with device_label name the camera in the text, or write
+// "camera <ID>" (and "chime <ID>") when it has no name.
+func TestAlertTextThatNamesTheCameraStillOpensIt(t *testing.T) {
+	names := savedNames(t, map[string]string{
+		"a1b2c3d4e5f6": "Front Door", "aaaa11112222": "Back Door", "bbbb33334444": "Back Door",
+		"cccc55556666": strings.Repeat("Ä", 70),
+	})
+	tests := []struct{ title, body, shown, id string }{
+		{"Motion Detected", "Motion detected at Front Door", "", "a1b2c3d4e5f6"},
+		{"Person Detected", "Person detected at Front Door", "", "a1b2c3d4e5f6"},
+		{"Doorbell", "Doorbell rang at Front Door", "", "a1b2c3d4e5f6"},
+		{"Doorbell", "Doorbell rang at Front  Door", "", "a1b2c3d4e5f6"},
+		{"Low Battery", "Battery at 15% on Front Door", "", "a1b2c3d4e5f6"},
+		{"Device Offline", "Connection lost to Front Door", "", "a1b2c3d4e5f6"},
+		{"Doorbell", "Doorbell rang at " + strings.Repeat("Ä", 70), "", "cccc55556666"},
+		{"Low Battery", "Battery at 15% on camera a1b2c3d4e5f6", "Battery at 15% on Front Door", "a1b2c3d4e5f6"},
+		{"Device Offline", "Connection lost to camera a1b2c3d4e5f6", "Connection lost to Front Door", "a1b2c3d4e5f6"},
+		{"Device Offline", "Connection lost to chime 0123456789ab", "", "0123456789ab"},
+		{"Low Battery", "Battery at 80% on chime 0123456789ab", "", "0123456789ab"},
+		{"Doorbell", "Doorbell rang at camera ffffffffffff", "", "ffffffffffff"},
+		// Two cameras share the name, or none has it.
+		{"Doorbell", "Doorbell rang at Back Door", "", ""},
+		{"Motion Detected", "Motion detected at Shed", "", ""},
+		{"Low Battery", "Battery at 15% on Shed", "", ""},
+		{"Device Offline", "Connection lost to Shed", "", ""},
+		{"Ring Off", "Test notification — alerts are working.", "", ""},
+	}
+	for _, test := range tests {
+		shown := test.shown
+		if shown == "" {
+			shown = test.body
+		}
+		p := decodePush(t, must(t)((alert{test.title, test.body}).payload(names)))
+		if p.APS.Alert != (alert{test.title, shown}) || (p.CameraID == nil) != (test.id == "") ||
+			(p.CameraID != nil && *p.CameraID != test.id) {
+			t.Fatalf("%q: got %#v", test.body, p)
+		}
+	}
+}
+
 func TestRegistrationLearnsNamesForDirectAndNtfyAlerts(t *testing.T) {
 	var logs bytes.Buffer
 	previousLog := log.Writer()
