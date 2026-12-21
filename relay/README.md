@@ -29,6 +29,28 @@ On the HTTPS site your phone uses, send `/v1/alerts` to the relay. In Caddy:
 
 Turn on Alerts in the app. That's all of it.
 
+## Google push for Android (optional)
+
+By default Android phones hold a connection open to the relay. If you'd rather they got ordinary push, bring a Firebase project. It's free and takes ten minutes.
+
+1. In the [Firebase console](https://console.firebase.google.com), create a project. Any name. You can leave Analytics off.
+2. Add an Android app to it with the package name `io.github.ginettereno.ringoff` and download `google-services.json`. Skip the rest of that wizard.
+3. In Project settings, under Service accounts, click Generate new private key. That file is a secret.
+4. Put both files on the server, readable by uid 10001, and add to the `.env`:
+
+        GOOGLE_SERVICE_ACCOUNT_PATH=/path/to/service-account.json
+        GOOGLE_SERVICES_PATH=/path/to/google-services.json
+
+5. Start the relay with `-f /path/to/relay/compose.google.yaml` added to the command above.
+6. Send `/v1/push/android` to the relay too:
+
+        @androidpush path /v1/push/android
+        reverse_proxy @androidpush 127.0.0.1:8787
+
+The log should say "Google push is on". Phones switch over by themselves the next time the app opens. Phones without Google Play services carry on as before.
+
+In this mode alert text passes through Google. Up to 20 Android phones. New, and not yet proven against a real Firebase project.
+
 ## iPhone
 
 iPhones only take alerts from Apple, so this part needs a push key (.p8) from your Apple developer account. [Apple's steps are here](https://developer.apple.com/help/account/keys/create-a-private-key/); tick Apple Push Notifications service when you make it.

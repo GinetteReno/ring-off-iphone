@@ -133,7 +133,9 @@ func (n *ntfyListener) read(ctx context.Context, app *relay) {
 			if err != nil || len(payload) > 4096 {
 				continue
 			}
-			app.share(message)
+			id := newAlertID()
+			app.share(message, id)
+			app.google.push(message, id, app.names)
 			target := app.devices.get()
 			if target.Token == "" || app.appleOff {
 				continue

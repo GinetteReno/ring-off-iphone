@@ -1,6 +1,6 @@
 FROM golang:1.26-alpine AS build
 WORKDIR /src
-COPY go.mod main.go session.go ntfy.go intercom.go alerts.go ./
+COPY go.mod main.go session.go ntfy.go intercom.go alerts.go google.go ./
 RUN CGO_ENABLED=0 go build -trimpath -o /ringoff-relay .
 
 FROM alpine:3

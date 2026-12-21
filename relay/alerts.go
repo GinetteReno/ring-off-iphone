@@ -79,16 +79,17 @@ func (l *alertListeners) broadcast(event string) int {
 
 // share hands an alert, worded as on the iPhone, to the phones listening on
 // /v1/alerts and reports how many took it.
-func (s *relay) share(a alert) int {
+func (s *relay) share(a alert, id string) int {
 	if s.alerts == nil {
 		return 0
 	}
-	shown, id := a.named(s.names)
+	shown, cameraID := a.named(s.names)
 	event, err := json.Marshal(struct {
+		ID       string `json:"id"`
 		Title    string `json:"title"`
 		Body     string `json:"body"`
 		CameraID string `json:"camera_id,omitempty"`
-	}{shown.Title, shown.Body, id})
+	}{id, shown.Title, shown.Body, cameraID})
 	if err != nil {
 		return 0
 	}

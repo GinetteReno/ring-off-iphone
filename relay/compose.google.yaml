@@ -1,0 +1,11 @@
+services:
+  push-relay:
+    volumes:
+      - type: bind
+        source: ${GOOGLE_SERVICE_ACCOUNT_PATH:?Set GOOGLE_SERVICE_ACCOUNT_PATH to the absolute path of the Firebase service account key}
+        target: /run/secrets/google-service-account.json
+        read_only: true
+      - type: bind
+        source: ${GOOGLE_SERVICES_PATH:?Set GOOGLE_SERVICES_PATH to the absolute path of google-services.json}
+        target: /run/secrets/google-services.json
+        read_only: true

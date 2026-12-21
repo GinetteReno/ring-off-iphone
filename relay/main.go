@@ -408,6 +408,7 @@ type relay struct {
 	// phones listening on /v1/alerts.
 	appleOff bool
 	send     func(context.Context, device, []byte) error
+	google   *googlePush // Nil without Google push.
 }
 
 func (s *relay) routes() http.Handler {
@@ -422,6 +423,9 @@ func (s *relay) routes() http.Handler {
 	if s.alerts != nil {
 		mux.HandleFunc("GET /v1/alerts", s.alertStream)
 	}
+	mux.HandleFunc("GET /v1/push/android", s.androidPush)
+	mux.HandleFunc("PUT /v1/push/android", s.androidPush)
+	mux.HandleFunc("DELETE /v1/push/android", s.androidPush)
 	return mux
 }
 
@@ -513,7 +517,8 @@ func (s *relay) publish(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Alert too large", http.StatusRequestEntityTooLarge)
 		return
 	}
-	listening := s.share(a)
+	id := newAlertID()
+	listening := s.share(a, id) + s.google.push(a, id, s.names)
 	d := s.devices.get()
 	if d.Token == "" || s.appleOff {
 		if listening > 0 {
@@ -559,6 +564,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	google, err := newGooglePush(os.Getenv("GOOGLE_SERVICE_ACCOUNT_FILE"), os.Getenv("GOOGLE_SERVICES_FILE"))
+	if err != nil {
+		return err
+	}
 	dir := os.Getenv("DATA_DIR")
 	if dir == "" {
 		dir = "/data"
@@ -572,6 +581,11 @@ func run() error {
 	}
 	names := loadCameraNames(filepath.Join(dir, "names.json"))
 	app := relay{devices: store, names: names, pairKey: pairKey, publishKey: publishKey, sessions: sessions, intercomSockets: sockets, alerts: newAlertListeners()}
+	if google != nil {
+		google.phones = loadAndroidPhones(filepath.Join(dir, "android.json"))
+		app.google = google
+		log.Printf("Google push is on (%d Android phones registered)", len(google.phones.list()))
+	}
 	if p != nil {
 		app.send = p.send
 	} else {
