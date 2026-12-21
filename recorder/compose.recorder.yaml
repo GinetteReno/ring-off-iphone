@@ -1,0 +1,4 @@
+services:
+  recorder:
+    image: ringoff-recorder:1
+    pull_policy: never

@@ -1,0 +1,6 @@
+services:
+  push-relay:
+    environment:
+      INTERCOM_SOCKET_DIR: /run/ringoff-intercom
+    volumes:
+      - /opt/ringoff-push/intercom-sockets:/run/ringoff-intercom:ro

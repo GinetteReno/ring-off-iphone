@@ -1,0 +1,9 @@
+services:
+  push-relay:
+    environment:
+      NTFY_TOPIC_URL_FILE: /run/secrets/ntfy-topic-url
+    volumes:
+      - type: bind
+        source: ${NTFY_TOPIC_HOST_FILE:?Set the absolute path to the existing HTTPS ntfy topic URL file}
+        target: /run/secrets/ntfy-topic-url
+        read_only: true

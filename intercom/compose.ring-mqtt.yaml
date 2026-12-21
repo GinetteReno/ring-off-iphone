@@ -1,0 +1,8 @@
+services:
+  ring-mqtt:
+    image: ringoff-intercom-mqtt:5.9.3-3
+    pull_policy: never
+    environment:
+      INTERCOM_SOCKET_DIR: /run/ringoff-intercom
+    volumes:
+      - /opt/ringoff-push/intercom-sockets:/run/ringoff-intercom

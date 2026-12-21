@@ -1,0 +1,11 @@
+.DS_Store
+xcuserdata/
+DerivedData/
+*.xcarchive
+*.ipa
+*.p8
+.env
+.env.local
+.ringoff-local/
+Config/Local.xcconfig
+Check Ring Off Pi.command

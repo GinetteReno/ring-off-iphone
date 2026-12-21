@@ -1,0 +1,21 @@
+services:
+  push-relay:
+    build: ${RELAY_SOURCE_DIR:?Set RELAY_SOURCE_DIR to the absolute path of the relay directory}
+    restart: unless-stopped
+    environment:
+      APNS_TEAM_ID: ${APNS_TEAM_ID:?Set APNS_TEAM_ID}
+      APNS_KEY_ID: ${APNS_KEY_ID:?Set APNS_KEY_ID}
+      APNS_BUNDLE_ID: ${APNS_BUNDLE_ID:?Set APNS_BUNDLE_ID}
+      RINGOFF_STATUS_URL: ${RINGOFF_STATUS_URL:-http://webapp:8080/api/app/status}
+      PAIRING_KEY: ${PAIRING_KEY:-}
+      PUBLISH_KEY: ${PUBLISH_KEY:?Set PUBLISH_KEY}
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - push-relay-data:/data
+      - type: bind
+        source: ${APNS_P8_PATH:?Set APNS_P8_PATH to the absolute path of the Apple key}
+        target: /run/secrets/apns.p8
+        read_only: true
+volumes:
+  push-relay-data:

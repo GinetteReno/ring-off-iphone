@@ -1,0 +1,7 @@
+**
+!Dockerfile
+!go.mod
+!main.go
+!session.go
+!ntfy.go
+!intercom.go
