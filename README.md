@@ -30,4 +30,4 @@ Video, clips and battery work with Ring Off as it comes. The rest needs a hand:
 - [intercom/](intercom/) makes Talk work
 - [recorder/](recorder/) gives clips their sound back
 
-Not affiliated with Ring, Amazon, or the Ring Off project. MIT.
+Not affiliated with Ring, Amazon, or the Ring Off project. Ring is Amazon's trademark. MIT.
