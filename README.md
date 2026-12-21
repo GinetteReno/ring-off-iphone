@@ -12,6 +12,8 @@ This is an unofficial app for [Ring Off](https://github.com/m4rcelnoel/ring-off)
 
 Built around one battery doorbell and one Raspberry Pi. Yours may need a nudge.
 
+On Android? [There's one for that too.](https://github.com/GinetteReno/ring-off-android)
+
 ## You'll need
 
 A working Ring Off server, a Mac with Xcode, and an Apple developer account. There's no App Store version. You build it yourself.
