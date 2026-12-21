@@ -16,13 +16,18 @@ On Android? [There's one for that too.](https://github.com/GinetteReno/ring-off-
 
 ## You'll need
 
-A working Ring Off server, a Mac with Xcode, and an Apple developer account. There's no App Store version. You build it yourself.
+- A [Ring Off](https://github.com/m4rcelnoel/ring-off) server that already shows your doorbell in a browser. Their [install guide](https://m4rcelnoel.github.io/ring-off/docs/guide/installation) gets you there.
+- A Mac with [Xcode](https://developer.apple.com/xcode/).
+- An [Apple developer account](https://developer.apple.com/programs/). The paid kind, because alerts use push.
+
+There's no App Store version. You build it yourself.
 
 ## Build
 
-    cp Config/Local.example.xcconfig Config/Local.xcconfig
-
-Put your team ID, a bundle ID and your server's address in that file, open `RingOff.xcodeproj`, and run it on your phone.
+1. Clone this repo.
+2. `cp Config/Local.example.xcconfig Config/Local.xcconfig`
+3. In that file, put your [team ID](https://developer.apple.com/help/account/basics/locate-your-team-id/), a bundle ID of your own (say `com.yourname.ringoff`) and your server's address.
+4. Open `RingOff.xcodeproj`, plug in your phone, pick it at the top of the window and press Run.
 
 ## The server side
 

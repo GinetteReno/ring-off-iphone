@@ -2,7 +2,7 @@
 
 A small Go server that turns Ring Off's alerts into iPhone notifications. Ring Off says "Motion detected at camera a1b2c3", the relay swaps in the camera's name and hands it to Apple.
 
-You need a push key (.p8) from your Apple developer account.
+You need a push key (.p8) from your Apple developer account. [Apple's steps are here](https://developer.apple.com/help/account/keys/create-a-private-key/); tick Apple Push Notifications service when you make it.
 
 Put these next to your Ring Off compose file. A `.env` works.
 
