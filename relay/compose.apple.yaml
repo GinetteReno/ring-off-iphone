@@ -1,0 +1,11 @@
+services:
+  push-relay:
+    environment:
+      APNS_TEAM_ID: ${APNS_TEAM_ID:?Set APNS_TEAM_ID}
+      APNS_KEY_ID: ${APNS_KEY_ID:?Set APNS_KEY_ID}
+      APNS_BUNDLE_ID: ${APNS_BUNDLE_ID:?Set APNS_BUNDLE_ID}
+    volumes:
+      - type: bind
+        source: ${APNS_P8_PATH:?Set APNS_P8_PATH to the absolute path of the Apple key}
+        target: /run/secrets/apns.p8
+        read_only: true

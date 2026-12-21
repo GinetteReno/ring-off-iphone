@@ -215,6 +215,56 @@ func (c *cameraNames) replace(next map[string]string) error {
 	return nil
 }
 
+// Where the Apple key is mounted when APNS_KEY_FILE is not set.
+var defaultAppleKey = "/run/secrets/apns.p8"
+
+// newProvider reads the Apple push settings. With none of them and no key at the
+// default path, Apple push is off and it returns nil. Some but not all of them is
+// a mistake, so it names what is missing rather than turning iPhone alerts off.
+func newProvider(teamID, keyID, bundleID, keyFile string) (*provider, error) {
+	var missing []string
+	for _, setting := range []struct{ name, value string }{
+		{"APNS_TEAM_ID", teamID}, {"APNS_KEY_ID", keyID}, {"APNS_BUNDLE_ID", bundleID},
+	} {
+		if setting.value == "" {
+			missing = append(missing, setting.name)
+		}
+	}
+	named := keyFile != ""
+	if !named {
+		keyFile = defaultAppleKey
+	}
+	switch {
+	case len(missing) == 3 && named:
+		return nil, errors.New("APNS_KEY_FILE is set: also set APNS_TEAM_ID, APNS_KEY_ID and APNS_BUNDLE_ID, or unset it to run without iPhone notifications")
+	case len(missing) == 3:
+		if _, err := os.Stat(keyFile); errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("found an APNs key at %s: set APNS_TEAM_ID, APNS_KEY_ID and APNS_BUNDLE_ID, or remove the key to run without iPhone notifications", keyFile)
+	case len(missing) > 0:
+		return nil, fmt.Errorf("set %s too, or none of the APNs settings to run without iPhone notifications", strings.Join(missing, " and "))
+	}
+	p := &provider{teamID: teamID, keyID: keyID, bundleID: bundleID, client: &http.Client{Timeout: 6 * time.Second}}
+	data, err := os.ReadFile(keyFile)
+	if err != nil {
+		return nil, fmt.Errorf("could not read APNs signing key: %w", err)
+	}
+	block, _ := pem.Decode(data)
+	if block == nil {
+		return nil, errors.New("invalid APNs PEM key")
+	}
+	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return nil, errors.New("invalid APNs PKCS#8 key")
+	}
+	var ok bool
+	if p.key, ok = key.(*ecdsa.PrivateKey); !ok || p.key.Curve != elliptic.P256() {
+		return nil, errors.New("expected an APNs P-256 key")
+	}
+	return p, nil
+}
+
 type provider struct {
 	teamID, keyID, bundleID string
 	key                     *ecdsa.PrivateKey
@@ -354,7 +404,10 @@ type relay struct {
 	sessions            *ringSessions
 	intercomSockets     *intercomSockets
 	alerts              *alertListeners
-	send                func(context.Context, device, []byte) error
+	// Without Apple push iPhones cannot register, and alerts reach only the
+	// phones listening on /v1/alerts.
+	appleOff bool
+	send     func(context.Context, device, []byte) error
 }
 
 func (s *relay) routes() http.Handler {
@@ -374,6 +427,12 @@ func (s *relay) routes() http.Handler {
 
 func (s *relay) registration(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	// An iPhone could register here but never hear anything. The app reads 404
+	// as "not available on this server". Removing an old registration still works.
+	if s.appleOff && r.Method != http.MethodDelete {
+		http.Error(w, "iPhone notifications are off on this relay", http.StatusNotFound)
+		return
+	}
 	legacyPair := r.Method == http.MethodPut && s.pairKey != "" &&
 		subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.pairKey)) == 1
 	if !legacyPair {
@@ -456,12 +515,13 @@ func (s *relay) publish(w http.ResponseWriter, r *http.Request) {
 	}
 	listening := s.share(a)
 	d := s.devices.get()
-	if d.Token == "" {
+	if d.Token == "" || s.appleOff {
 		if listening > 0 {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		http.Error(w, "Pair an iPhone first", http.StatusConflict)
+		// Ring Off shows this to whoever sent a test notification.
+		http.Error(w, "No phone is set up for alerts. Turn on notifications in Ring Off on an iPhone, or Alerts in Ring Off on an Android phone.", http.StatusConflict)
 		return
 	}
 	if err := s.send(r.Context(), d, payload); err != nil {
@@ -495,29 +555,9 @@ func run() error {
 		pairKey == publishKey || strings.HasPrefix(publishKey, "message") {
 		return errors.New("use a URL-safe random PUBLISH_KEY (32–128 characters, hex recommended) and a distinct valid PAIRING_KEY if enabled")
 	}
-	p := &provider{teamID: os.Getenv("APNS_TEAM_ID"), keyID: os.Getenv("APNS_KEY_ID"), bundleID: os.Getenv("APNS_BUNDLE_ID"), client: &http.Client{Timeout: 6 * time.Second}}
-	if p.teamID == "" || p.keyID == "" || p.bundleID == "" {
-		return errors.New("set APNS_TEAM_ID, APNS_KEY_ID and APNS_BUNDLE_ID")
-	}
-	keyFile := os.Getenv("APNS_KEY_FILE")
-	if keyFile == "" {
-		keyFile = "/run/secrets/apns.p8"
-	}
-	data, err := os.ReadFile(keyFile)
+	p, err := newProvider(os.Getenv("APNS_TEAM_ID"), os.Getenv("APNS_KEY_ID"), os.Getenv("APNS_BUNDLE_ID"), os.Getenv("APNS_KEY_FILE"))
 	if err != nil {
-		return fmt.Errorf("could not read APNs signing key: %w", err)
-	}
-	block, _ := pem.Decode(data)
-	if block == nil {
-		return errors.New("invalid APNs PEM key")
-	}
-	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-	if err != nil {
-		return errors.New("invalid APNs PKCS#8 key")
-	}
-	var ok bool
-	if p.key, ok = key.(*ecdsa.PrivateKey); !ok || p.key.Curve != elliptic.P256() {
-		return errors.New("expected an APNs P-256 key")
+		return err
 	}
 	dir := os.Getenv("DATA_DIR")
 	if dir == "" {
@@ -531,7 +571,17 @@ func run() error {
 		return err
 	}
 	names := loadCameraNames(filepath.Join(dir, "names.json"))
-	app := relay{devices: store, names: names, pairKey: pairKey, publishKey: publishKey, sessions: sessions, intercomSockets: sockets, alerts: newAlertListeners(), send: p.send}
+	app := relay{devices: store, names: names, pairKey: pairKey, publishKey: publishKey, sessions: sessions, intercomSockets: sockets, alerts: newAlertListeners()}
+	if p != nil {
+		app.send = p.send
+	} else {
+		app.appleOff = true
+		log.Print("Apple push is off (no APNs settings): iPhones cannot register, alerts go to phones listening on /v1/alerts")
+		// Most likely the Apple settings were left out of a redeploy.
+		if store.get().Token != "" {
+			log.Print("An iPhone is registered but gets no notifications until the APNs settings are back")
+		}
+	}
 	address := os.Getenv("LISTEN_ADDR")
 	if address == "" {
 		address = ":8787"

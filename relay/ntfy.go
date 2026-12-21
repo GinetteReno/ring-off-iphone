@@ -135,7 +135,7 @@ func (n *ntfyListener) read(ctx context.Context, app *relay) {
 			}
 			app.share(message)
 			target := app.devices.get()
-			if target.Token == "" {
+			if target.Token == "" || app.appleOff {
 				continue
 			}
 			if err := app.send(ctx, target, payload); err != nil && ctx.Err() == nil {
