@@ -49,6 +49,8 @@ By default Android phones hold a connection open to the relay. If you'd rather t
 
 The log should say "Google push is on". Phones switch over by themselves the next time the app opens. Phones without Google Play services carry on as before.
 
+If nothing arrives, look at the relay's log first: Ring Off's test button can't see a Google failure, the log can. Then check that Project settings, Cloud Messaging shows the Firebase Cloud Messaging API (V1) as enabled.
+
 In this mode alert text passes through Google. Up to 20 Android phones. New, and not yet proven against a real Firebase project.
 
 ## iPhone
